@@ -100,7 +100,7 @@ docker-compose.yml
 
 ## Testes
 
-O arquivo `backend/core/tests.py` tem testes de API com `APITestCase` cobrindo criação, consulta de status, arredondamento e a regra de remoção (item concluído pode ser removido; item em processamento não).
+O arquivo `backend/core/tests.py` tem 5 testes de API com `APITestCase` cobrindo criação, consulta de status, arredondamento e a regra de remoção (item concluído pode ser removido; item em processamento não). No teste de criação, a chamada para a fila é substituída por um mock, que também confere se a tarefa foi enviada com o `id` certo; assim a suíte não depende do RabbitMQ estar no ar.
 
 ```bash
 docker compose exec backend python manage.py test core
@@ -108,7 +108,7 @@ docker compose exec backend python manage.py test core
 
 ## Melhorias futuras
 
-- Corrigir a rota usada nos testes de remoção e fazer a suíte rodar sem depender do RabbitMQ (Celery em modo eager nos testes)
+- Testar a tarefa `numbers_processing` diretamente (cálculo de média e mediana e mudança de status)
 - Trocar a consulta periódica por WebSocket ou Server-Sent Events
 - Mover `SECRET_KEY`, `DEBUG` e CORS para variáveis de ambiente, com um `.env.example`
 - Trocar o SQLite por PostgreSQL em um serviço do Docker Compose
