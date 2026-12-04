@@ -1,161 +1,119 @@
-# Fullstack App
+# Processamento Assíncrono com Fila | Angular · Django · RabbitMQ · Celery
 
-Este é um projeto fullstack que consiste em:
+Aplicação full-stack em que o usuário envia três números por uma tela em Angular e o cálculo da **média** e da **mediana** acontece em segundo plano, num worker Celery alimentado por uma fila no RabbitMQ. A tela mostra o item como `Processing` assim que ele é criado e atualiza para `Successfully`, com os resultados, quando o worker termina.
 
-- **Frontend**: Angular
-- **Backend**: Django
-- **Mensageria**: RabbitMQ
-- **Worker**: Celery + Django
-- **Banco de Dados**: SQLite
+O projeto demonstra o fluxo completo de uma tarefa assíncrona: front-end → API REST → fila de mensagens → worker → banco → consulta de status pelo front-end.
 
-## Objetivo da Aplicação
+## Funcionalidades
 
-1. O usuário insere três números e clica em "Calculate".
-2. A tabela exibe os números enviados e o status inicial como "Processing...".
-3. Quando o worker finaliza o cálculo, a tela atualiza o status para "Successfully" e exibe os resultados (média e mediana).
+- Formulário com três campos numéricos obrigatórios (Reactive Forms + Angular Material)
+- Criação do processamento pela API, que responde na hora com `id` e status `Processing`
+- Cálculo de média e mediana em segundo plano (Celery + RabbitMQ), com resultado arredondado em 2 casas
+- Acompanhamento do status pela tela, consultando a API a cada 2 segundos até a conclusão
+- Tabela com os envios, status e resultados (Angular Material + virtual scroll do CDK)
+- Remoção de um item, permitida apenas depois que o processamento terminou (regra validada na API)
 
-### Observação sobre o Docker
+## Fluxo
 
-No Windows, é necessário que o Docker Desktop esteja aberto para que os comandos do Docker funcionem corretamente. Já no Linux, o Docker funciona como um serviço do sistema operacional. Certifique-se de que o serviço do Docker (`dockerd`) esteja ativo antes de executar os comandos. Você pode verificar o status do serviço no Linux com:
-
-```bash
-sudo systemctl status docker
+```
+Angular ──POST /core/processing/──▶ Django REST ──salva (Processing)──▶ SQLite
+   │                                     │
+   │                                     └── numbers_processing.delay(id) ──▶ RabbitMQ ──▶ worker Celery
+   │                                                                                         │
+   └──GET /core/status/{id}/ (a cada 2 s)◀── Django REST ◀── salva média, mediana e Successfully ┘
 ```
 
-E, se necessário, iniciar o serviço com:
+## Tecnologias
 
-```bash
-sudo systemctl start docker
+- **Front-end:** Angular 19 (standalone components), TypeScript, Reactive Forms, Angular Material, Angular CDK, RxJS (HttpClient)
+- **Back-end:** Python, Django 4.2, Django REST Framework, django-cors-headers
+- **Processamento assíncrono:** Celery 5.5, RabbitMQ 3 (com painel de gerenciamento), django-celery-results
+- **Banco de dados:** SQLite
+- **Testes:** `APITestCase` do Django REST Framework
+- **Infraestrutura:** Docker e Docker Compose
+
+## Endpoints da API
+
+| Método | Rota | O que faz |
+|---|---|---|
+| `POST` | `/core/processing/` | Recebe `num1`, `num2` e `num3`, cria o registro com status `Processing` e envia a tarefa para a fila. Responde `201` com `id` e `status`, ou `400` se a entrada for inválida. |
+| `GET` | `/core/status/{id}/` | Retorna os números, o status e, quando concluído, a média e a mediana. |
+| `DELETE` | `/core/processing_delete/{id}/` | Remove o registro se o status for `Successfully`; caso contrário, responde `400`. |
+
+Exemplo de criação:
+
+```http
+POST /core/processing/
+Content-Type: application/json
+
+{ "num1": 10, "num2": 20, "num3": 33.5 }
 ```
 
-## Como rodar a aplicação
-
-### Pré-requisitos
-
-Certifique-se de ter a seguinte ferramenta instalada em sua máquina:
-
-- [Docker](https://www.docker.com/)
-
-### Passos para rodar o projeto
-
-1. Clone o repositório:
-
-```bash
-git clone https://github.com/JosLuc/fullstack-app.git
-cd fullstack-app
+```json
+{ "id": 1, "status": "Processing" }
 ```
 
-2. Suba os containers com Docker Compose:
+## Como executar
+
+**Pré-requisito:** [Docker](https://www.docker.com/) com Docker Compose. No Windows, o Docker Desktop precisa estar aberto.
 
 ```bash
+git clone https://github.com/JosLuc/processamento-assincrono-angular-django.git
+cd processamento-assincrono-angular-django
 docker compose up -d --build
 ```
 
-3. Acesse a aplicação:
+| Serviço | Endereço |
+|---|---|
+| Aplicação (Angular) | http://localhost:4200 |
+| API (Django) | http://localhost:8000/core/ |
+| Painel do RabbitMQ | http://localhost:15672 (usuário e senha padrão `guest`) |
 
-- A aplicação está disponível acessando: [http://localhost:4200](http://localhost:4200)
+Para parar: `docker compose down`.
 
-## Estrutura do Docker Compose
+O Docker Compose sobe quatro serviços: `frontend`, `backend`, `celery` (worker) e `rabbitmq`. O SQLite não tem container próprio porque é um arquivo dentro do back-end.
 
-O arquivo `docker-compose.yml` está configurado para gerenciar os seguintes serviços:
+## Organização do código
 
-- **frontend**: Contém o código Angular.
-- **backend**: Contém o código Django.
-- **rabbitmq**: Serviço de mensageria.
-- **worker**: Serviço Celery para tarefas assíncronas.
-- **db**: O SQLite não está no Docker Compose porque ele é um banco de dados leve e embutido, armazenado diretamente no sistema de arquivos da aplicação, e por isso não precisa ser gerenciado pelo Docker Compose.
-
-### Comandos úteis
-
-- Para parar os containers:
-
-  ```bash
-  docker compose down
-  ```
-
-- Para reconstruir os containers:
-
-  ```bash
-  docker compose up -d --build
-  ```
-
-# Fullstack App (English ver)
-
-This is a fullstack project consisting of:
-
-- **Frontend**: Angular
-- **Backend**: Django
-- **Messaging**: RabbitMQ
-- **Worker**: Celery + Django
-- **Database**: SQLite
-
-## Application Objective
-
-1. The user enters three numbers and clicks "Calculate."
-2. The table displays the submitted numbers and the initial status as "Processing...".
-3. When the worker completes the calculation, the screen updates the status to "Successfully" and displays the results (average and median).
-
-### Note about Docker
-
-On Windows, Docker Desktop must be open for Docker commands to work properly. On Linux, Docker runs as a system service. Make sure the Docker service (`dockerd`) is active before running the commands. You can check the service status on Linux with:
-
-```bash
-sudo systemctl status docker
+```
+backend/
+├── django_api/      # configuração do projeto Django e do Celery (celery.py, settings.py, urls.py)
+└── core/
+    ├── models.py       # ModelsProcessing: números, status, média, mediana e data de criação
+    ├── serializers.py  # validação da entrada e serialização da resposta
+    ├── views.py        # endpoints de criação, consulta de status e remoção
+    ├── tasks.py        # tarefa Celery que calcula média e mediana
+    └── tests.py        # testes da API
+frontend/src/app/
+├── services/api.service.ts                 # chamadas HTTP para a API
+└── features/components/form-number/        # formulário, tabela e acompanhamento do status
+docker-compose.yml
 ```
 
-And, if necessary, start the service with:
+## Decisões técnicas
+
+- **Fila em vez de cálculo na própria requisição:** a API só registra o pedido e devolve a resposta na hora; o processamento fica com o worker. É o mesmo padrão usado quando a tarefa é demorada e não pode travar a requisição do usuário.
+- **Status persistido no banco:** o worker grava o resultado e o status no mesmo registro, e o front-end consulta esse status pela API. Assim a tela não depende de manter uma conexão aberta com o worker.
+- **Regra de remoção na API, não só na tela:** o botão de remover só aparece para itens concluídos, mas é a API que garante a regra, devolvendo `400` para itens ainda em processamento.
+- **Arredondamento no model:** média e mediana são arredondadas em 2 casas no `save()`, então todo consumidor recebe o mesmo valor.
+- **Worker no Windows:** o Celery usa o pool `solo` quando roda no Windows, que não suporta o pool padrão.
+
+## Testes
+
+O arquivo `backend/core/tests.py` tem testes de API com `APITestCase` cobrindo criação, consulta de status, arredondamento e a regra de remoção (item concluído pode ser removido; item em processamento não).
 
 ```bash
-sudo systemctl start docker
+docker compose exec backend python manage.py test core
 ```
 
-## How to Run the Application
+## Melhorias futuras
 
-### Prerequisites
+- Corrigir a rota usada nos testes de remoção e fazer a suíte rodar sem depender do RabbitMQ (Celery em modo eager nos testes)
+- Trocar a consulta periódica por WebSocket ou Server-Sent Events
+- Mover `SECRET_KEY`, `DEBUG` e CORS para variáveis de ambiente, com um `.env.example`
+- Trocar o SQLite por PostgreSQL em um serviço do Docker Compose
+- Adicionar testes de front-end e um pipeline de CI que rode as suítes a cada push
 
-Make sure you have the following tool installed on your machine:
+## Status
 
-- [Docker](https://www.docker.com/)
-
-### Steps to Run the Project
-
-1. Clone the repository:
-
-```bash
-git clone https://github.com/JosLuc/fullstack-app.git
-cd fullstack-app
-```
-
-2. Start the containers with Docker Compose:
-
-```bash
-docker compose up -d --build
-```
-
-3. Access the application:
-
-- The application is available at: [http://localhost:4200](http://localhost:4200)
-
-## Docker Compose Structure
-
-The `docker-compose.yml` file is configured to manage the following services:
-
-- **frontend**: Contains the Angular code.
-- **backend**: Contains the Django code.
-- **rabbitmq**: Messaging service.
-- **worker**: Celery service for asynchronous tasks.
-- **db**: SQLite is not included in Docker Compose because it is a lightweight embedded database stored directly in the application's file system, so it does not need to be managed by Docker Compose.
-
-### Useful Commands
-
-- To stop the containers:
-
-  ```bash
-  docker compose down
-  ```
-
-- To rebuild the containers:
-
-  ```bash
-  docker compose up -d --build
-  ```
+Concluído.
